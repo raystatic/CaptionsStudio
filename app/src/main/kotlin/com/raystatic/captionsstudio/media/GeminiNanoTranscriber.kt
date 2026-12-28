@@ -40,10 +40,12 @@ object GeminiNanoTranscriber {
         var promptStatus = FeatureStatus.UNAVAILABLE
         var speechStatus = FeatureStatus.UNAVAILABLE
         var baseModel = ""
+        val notes = mutableListOf<String>()
 
         val promptModel = try {
             Generation.getClient()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            notes += "Prompt init: ${t.message?.take(60)}"
             null
         }
         try {
@@ -53,38 +55,46 @@ object GeminiNanoTranscriber {
                     baseModel = runCatching { promptModel.getBaseModelName() }.getOrDefault("")
                 }
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            notes += "Prompt check: ${t.message?.take(60)}"
         } finally {
             runCatching { promptModel?.close() }
         }
 
-        val recognizer = try {
-            createSpeechRecognizer(Locale.forLanguageTag("hi-IN"))
-        } catch (_: Throwable) {
-            null
-        }
-        try {
-            if (recognizer != null) {
-                speechStatus = recognizer.checkStatus()
-                if (speechStatus == FeatureStatus.UNAVAILABLE) {
-                    // Check en-IN fallback locale
-                    val fallback = createSpeechRecognizer(Locale.forLanguageTag("en-IN"))
-                    try {
-                        speechStatus = fallback.checkStatus()
-                    } finally {
-                        runCatching { fallback.close() }
-                    }
+        // Check MODE_ADVANCED first (Gemini Nano), then MODE_BASIC (on-device Speech Services)
+        val probeConfigs = listOf(
+            Locale.forLanguageTag("hi-IN") to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
+            Locale.forLanguageTag("en-US") to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
+            Locale.forLanguageTag("hi-IN") to SpeechRecognizerOptions.Mode.MODE_BASIC,
+            Locale.forLanguageTag("en-US") to SpeechRecognizerOptions.Mode.MODE_BASIC,
+        )
+        var matchedSpeechMode = ""
+        for ((loc, mode) in probeConfigs) {
+            val rec = runCatching { createSpeechRecognizer(loc, mode) }.getOrNull() ?: continue
+            try {
+                val st = rec.checkStatus()
+                if (st != FeatureStatus.UNAVAILABLE) {
+                    speechStatus = st
+                    val mTag = if (mode == SpeechRecognizerOptions.Mode.MODE_ADVANCED) "Nano" else "Basic"
+                    matchedSpeechMode = "$mTag/${loc.toLanguageTag()}"
+                    break
                 }
+            } catch (_: Throwable) {
+            } finally {
+                runCatching { rec.close() }
             }
-        } catch (_: Throwable) {
-        } finally {
-            runCatching { recognizer?.close() }
         }
+
+        val detail = listOfNotNull(
+            baseModel.takeIf { it.isNotBlank() },
+            matchedSpeechMode.takeIf { it.isNotBlank() },
+            notes.firstOrNull(),
+        ).joinToString(" · ")
 
         NanoAvailability(
             promptStatusLabel = statusLabel(promptStatus),
             speechStatusLabel = statusLabel(speechStatus),
-            baseModelName = baseModel,
+            baseModelName = detail,
             isReadyOrDownloadable = promptStatus != FeatureStatus.UNAVAILABLE || speechStatus != FeatureStatus.UNAVAILABLE,
         )
     }
@@ -104,26 +114,42 @@ object GeminiNanoTranscriber {
         var speechRecognizer: SpeechRecognizer? = null
 
         try {
-            // 1. Prepare on-device Speech Recognition (prefer language locale, fallback en-US)
-            onStep("Checking on-device Gemini Nano Speech Recognition...")
+            // 1. Prepare on-device Speech Recognition (try MODE_ADVANCED Gemini Nano first, then MODE_BASIC fallback)
+            onStep("Checking on-device Speech Recognition...")
+            val candidateConfigs = listOf(
+                Locale.forLanguageTag(language.speechLocaleTag) to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
+                Locale.forLanguageTag("en-IN") to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
+                Locale.forLanguageTag("en-US") to SpeechRecognizerOptions.Mode.MODE_ADVANCED,
+                Locale.forLanguageTag(language.speechLocaleTag) to SpeechRecognizerOptions.Mode.MODE_BASIC,
+                Locale.forLanguageTag("en-US") to SpeechRecognizerOptions.Mode.MODE_BASIC,
+            ).distinct()
+
             var selectedLocale = Locale.forLanguageTag(language.speechLocaleTag)
-            var sr = createSpeechRecognizer(selectedLocale)
-            var srStatus = sr.checkStatus()
-            if (srStatus == FeatureStatus.UNAVAILABLE) {
-                sr.close()
-                selectedLocale = Locale.forLanguageTag("en-US")
-                sr = createSpeechRecognizer(selectedLocale)
-                srStatus = sr.checkStatus()
+            var sr: SpeechRecognizer? = null
+            var srStatus = FeatureStatus.UNAVAILABLE
+
+            for ((loc, mode) in candidateConfigs) {
+                val candidate = createSpeechRecognizer(loc, mode)
+                val st = runCatching { candidate.checkStatus() }.getOrDefault(FeatureStatus.UNAVAILABLE)
+                if (st != FeatureStatus.UNAVAILABLE) {
+                    sr = candidate
+                    srStatus = st
+                    selectedLocale = loc
+                    break
+                } else {
+                    runCatching { candidate.close() }
+                }
             }
             speechRecognizer = sr
 
             when (srStatus) {
                 FeatureStatus.UNAVAILABLE -> throw IllegalStateException(
-                    "On-device GenAI Speech Recognition is unavailable on this device (requires Pixel with AICore). Switch to Gemini Cloud API or Paste SRT."
+                    "On-device GenAI Speech Recognition returned UNAVAILABLE on ${android.os.Build.MODEL} (Android ${android.os.Build.VERSION.RELEASE}). " +
+                        "Check Play Store updates for AICore & Speech Services by Google, ensure bootloader is locked, or switch to Gemini Cloud API."
                 )
                 FeatureStatus.DOWNLOADABLE -> {
                     onStep("Downloading on-device Speech model (${selectedLocale.toLanguageTag()})...")
-                    sr.download().collect { ds ->
+                    sr!!.download().collect { ds ->
                         when (ds) {
                             is DownloadStatus.DownloadStarted -> onStep("Downloading Speech model (${ds.bytesToDownload / (1024 * 1024)} MB)...")
                             is DownloadStatus.DownloadProgress -> onStep("Downloading Speech model (${ds.totalBytesDownloaded / (1024 * 1024)} MB)...")
@@ -137,7 +163,8 @@ object GeminiNanoTranscriber {
             }
 
             // 2. Run on-device transcription with word timings
-            onStep("Transcribing speech locally on Pixel (${selectedLocale.toLanguageTag()})...")
+            val activeSr = sr!!
+            onStep("Transcribing speech locally on ${android.os.Build.MODEL} (${selectedLocale.toLanguageTag()})...")
             val recognizedWords = mutableListOf<RawTimedWord>()
             val recognizedSegments = mutableListOf<String>()
 
@@ -149,7 +176,7 @@ object GeminiNanoTranscriber {
                         enableWordTiming = true
                     }
                 }
-                sr.startRecognition(request).collect { response ->
+                activeSr.startRecognition(request).collect { response ->
                     when (response) {
                         is SpeechRecognizerResponse.PartialTextResponse -> {
                             val snippet = response.text.takeLast(36)
@@ -226,10 +253,13 @@ object GeminiNanoTranscriber {
         }
     }
 
-    private fun createSpeechRecognizer(locale: Locale): SpeechRecognizer {
+    private fun createSpeechRecognizer(
+        locale: Locale,
+        mode: Int = SpeechRecognizerOptions.Mode.MODE_ADVANCED,
+    ): SpeechRecognizer {
         val opts = speechRecognizerOptions {
             this.locale = locale
-            preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
+            preferredMode = mode
         }
         return SpeechRecognition.getClient(opts)
     }

@@ -2,6 +2,8 @@ package com.raystatic.captionsstudio.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.view.LayoutInflater
+import com.raystatic.captionsstudio.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -711,7 +713,7 @@ private fun VideoPreviewCard(
         ) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    (LayoutInflater.from(ctx).inflate(R.layout.player_texture_view, null, false) as PlayerView).apply {
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         this.player = player
@@ -745,7 +747,7 @@ private fun VideoPreviewCard(
                         .align(Alignment.Center)
                         .size(56.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(32.dp))
                     }
                 }
