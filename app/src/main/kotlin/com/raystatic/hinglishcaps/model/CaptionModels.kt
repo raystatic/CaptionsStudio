@@ -95,6 +95,21 @@ data class NormalizedBox(
     val bottom: Float,
 )
 
+enum class TranscriptionEngine(
+    val title: String,
+    val badge: String,
+) {
+    GEMINI_NANO_ON_DEVICE("Gemini Nano", "On-Device"),
+    GEMINI_CLOUD_API("Gemini Cloud", "API Key"),
+}
+
+data class NanoAvailability(
+    val promptStatusLabel: String = "Checking...",
+    val speechStatusLabel: String = "Checking...",
+    val baseModelName: String = "",
+    val isReadyOrDownloadable: Boolean = true,
+)
+
 sealed interface TranscriptionState {
     data object Idle : TranscriptionState
     data class Running(val step: String) : TranscriptionState

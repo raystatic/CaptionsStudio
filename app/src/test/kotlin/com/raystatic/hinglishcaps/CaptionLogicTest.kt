@@ -1,5 +1,6 @@
 package com.raystatic.hinglishcaps
 
+import com.raystatic.hinglishcaps.media.GeminiNanoTranscriber
 import com.raystatic.hinglishcaps.media.GeminiTranscriber
 import com.raystatic.hinglishcaps.media.SubjectPlacementAnalyzer
 import com.raystatic.hinglishcaps.model.AnchorZone
@@ -97,5 +98,34 @@ class CaptionLogicTest {
             cueWordCount = 4,
         )
         assertNotEquals(first, second)
+    }
+
+    @Test
+    fun geminiNano_pipeSplitParsesTopHeroBottom() {
+        val (top, hero, bottom) = GeminiNanoTranscriber.parsePipeSplit(
+            modelOutput = "Liya | 170 kg | ke saath",
+            fallbackPhrase = "Liya 170 kg ke saath",
+        )
+        assertEquals("Liya", top)
+        assertEquals("170 kg", hero)
+        assertEquals("ke saath", bottom)
+    }
+
+    @Test
+    fun geminiNano_groupWordsSplitsOnPauses() {
+        val raw = listOf(
+            GeminiNanoTranscriber.RawTimedWord("Toh", 700L),
+            GeminiNanoTranscriber.RawTimedWord("kaise", 900L),
+            GeminiNanoTranscriber.RawTimedWord("hain", 1100L),
+            GeminiNanoTranscriber.RawTimedWord("sab?", 1300L),
+            // 900ms pause before next sentence
+            GeminiNanoTranscriber.RawTimedWord("Aaj", 2200L),
+            GeminiNanoTranscriber.RawTimedWord("tha", 2400L),
+            GeminiNanoTranscriber.RawTimedWord("Monday", 2600L),
+        )
+        val phrases = GeminiNanoTranscriber.groupWordsIntoPhrases(raw, videoDurationMs = 5000L)
+        assertEquals(2, phrases.size)
+        assertEquals(4, phrases[0].words.size)
+        assertEquals(3, phrases[1].words.size)
     }
 }

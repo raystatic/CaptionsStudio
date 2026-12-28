@@ -4,8 +4,10 @@ A personal Android app built with **Jetpack Compose**, **Media3 Transformer**, *
 
 ## Features
 
-- **Hindi → Timed Hinglish Transcription:** Extracts a lightweight `.m4a` audio clip on-device (`MediaExtractor` + `MediaMuxer`) and sends only the audio to Gemini (`gemini-2.5-flash`) for natural Roman-script Hinglish captions with word-level timestamps and hero punchline splits.
-- **Offline Fallback & Editing:** Paste any `.srt` file offline, load sample cues, or tap any cue in the timeline to edit text, hero phrase, or placement zone.
+- **Dual Engine — On-Device Gemini Nano OR Cloud Gemini API:**
+  - **Gemini Nano (100% On-Device via Pixel AICore):** Decodes audio offline to 16 kHz mono WAV (`PcmAudioDecoder`), runs **ML Kit GenAI Speech Recognition** (`genai-speech-recognition:1.0.0-beta1`, `MODE_ADVANCED` with word-level timestamps), then prompts **on-device Gemini Nano** (`genai-prompt:1.0.0`) to convert Hindi speech into crisp Roman-script Hinglish with `TOP | HERO | BOTTOM` emphasis — zero network calls and no API key required!
+  - **Gemini Cloud API:** Extracts a lightweight `.m4a` audio clip on-device and sends only the audio to `gemini-2.5-flash` for high-accuracy Hinglish transcription, letting you benchmark On-Device Nano vs Cloud Gemini side-by-side right inside the app.
+  - **Offline SRT & Manual Editor:** Paste any `.srt` file offline, load sample cues, or tap any cue to edit text, hero phrase, or placement zone.
 - **5 Built-in Caption Presets:**
   1. **Gym Dynamic (`No-Overlap`)** — All-caps electric-yellow `Poppins Black` hero callouts + crisp white `Poppins Bold` setup/follow-up lines that dynamically move into open space away from subjects using on-device **ML Kit Pose Detection**.
   2. **Talking Minimal (`1-Line Max`)** — Small, clean single-line centered Hinglish captions automatically sliced to never wrap — ideal for talking-to-camera frames.

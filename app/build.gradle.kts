@@ -80,6 +80,8 @@ dependencies {
   implementation(libs.media3.common)
 
   implementation(libs.mlkit.pose.detection)
+  implementation(libs.mlkit.genai.prompt)
+  implementation(libs.mlkit.genai.speech)
 
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)

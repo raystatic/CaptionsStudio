@@ -10,6 +10,8 @@ kotlin = "2.1.20"
 kotlinxSerialization = "1.8.1"
 media3 = "1.6.1"
 mlkitPose = "18.0.0-beta5"
+mlkitGenAiPrompt = "1.0.0"
+mlkitGenAiSpeech = "1.0.0-beta1"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
@@ -32,6 +34,8 @@ media3-transformer = { module = "androidx.media3:media3-transformer", version.re
 media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media3" }
 media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
 mlkit-pose-detection = { module = "com.google.mlkit:pose-detection", version.ref = "mlkitPose" }
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenAiPrompt" }
+mlkit-genai-speech = { module = "com.google.mlkit:genai-speech-recognition", version.ref = "mlkitGenAiSpeech" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 

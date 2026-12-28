@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.raystatic.hinglishcaps.data.SettingsStore
 import com.raystatic.hinglishcaps.media.AudioExtractor
+import com.raystatic.hinglishcaps.media.GeminiNanoTranscriber
 import com.raystatic.hinglishcaps.media.GeminiTranscriber
 import com.raystatic.hinglishcaps.media.SubjectPlacementAnalyzer
 import com.raystatic.hinglishcaps.media.VideoExporter
@@ -14,6 +15,8 @@ import com.raystatic.hinglishcaps.model.AnchorZone
 import com.raystatic.hinglishcaps.model.CaptionCue
 import com.raystatic.hinglishcaps.model.CaptionPreset
 import com.raystatic.hinglishcaps.model.ExportState
+import com.raystatic.hinglishcaps.model.NanoAvailability
+import com.raystatic.hinglishcaps.model.TranscriptionEngine
 import com.raystatic.hinglishcaps.model.TranscriptionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +32,8 @@ data class MainUiState(
     val videoHeight: Int = 1920,
     val durationMs: Long = 0L,
     val selectedPreset: CaptionPreset = CaptionPreset.GYM_DYNAMIC,
+    val selectedEngine: TranscriptionEngine = TranscriptionEngine.GEMINI_NANO_ON_DEVICE,
+    val nanoAvailability: NanoAvailability = NanoAvailability(),
     val cues: List<CaptionCue> = emptyList(),
     val transcriptionState: TranscriptionState = TranscriptionState.Idle,
     val exportState: ExportState = ExportState.Idle,
@@ -49,6 +54,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    init {
+        refreshNanoStatus()
+    }
+
+    fun refreshNanoStatus() {
+        viewModelScope.launch {
+            val availability = GeminiNanoTranscriber.checkAvailability()
+            _uiState.update { it.copy(nanoAvailability = availability) }
+        }
+    }
+
+    fun selectEngine(engine: TranscriptionEngine) {
+        _uiState.update { it.copy(selectedEngine = engine) }
+    }
 
     fun saveSettings(apiKey: String, model: String) {
         settings.geminiApiKey = apiKey
@@ -115,7 +135,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun transcribeWithGemini() {
+    fun transcribe() {
+        when (_uiState.value.selectedEngine) {
+            TranscriptionEngine.GEMINI_NANO_ON_DEVICE -> transcribeWithGeminiNano()
+            TranscriptionEngine.GEMINI_CLOUD_API -> transcribeWithGeminiCloud()
+        }
+    }
+
+    fun transcribeWithGeminiNano() {
+        val state = _uiState.value
+        val uri = state.videoUri ?: return
+
+        viewModelScope.launch {
+            try {
+                val cues = GeminiNanoTranscriber.transcribeOnDevice(
+                    context = getApplication(),
+                    videoUri = uri,
+                ) { step ->
+                    _uiState.update { it.copy(transcriptionState = TranscriptionState.Running(step)) }
+                }
+
+                _uiState.update {
+                    it.copy(
+                        cues = cues,
+                        transcriptionState = TranscriptionState.Running("Scanning subject positions offline (0/${cues.size})..."),
+                    )
+                }
+                val placed = SubjectPlacementAnalyzer.analyzeAndPlaceCues(
+                    context = getApplication(),
+                    videoUri = uri,
+                    cues = cues,
+                ) { done, total ->
+                    _uiState.update {
+                        it.copy(transcriptionState = TranscriptionState.Running("Scanning subject positions offline ($done/$total)..."))
+                    }
+                }
+                refreshNanoStatus()
+                _uiState.update {
+                    it.copy(
+                        cues = placed,
+                        transcriptionState = TranscriptionState.Ready("On-device Gemini Nano generated ${placed.size} Hinglish cues"),
+                    )
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(transcriptionState = TranscriptionState.Error(t.message ?: "On-device Gemini Nano failed"))
+                }
+            }
+        }
+    }
+
+    fun transcribeWithGeminiCloud() {
         val state = _uiState.value
         val uri = state.videoUri ?: return
         val apiKey = settings.geminiApiKey

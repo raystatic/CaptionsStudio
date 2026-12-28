@@ -93,6 +93,7 @@ import com.raystatic.hinglishcaps.model.AnchorZone
 import com.raystatic.hinglishcaps.model.CaptionCue
 import com.raystatic.hinglishcaps.model.CaptionPreset
 import com.raystatic.hinglishcaps.model.ExportState
+import com.raystatic.hinglishcaps.model.TranscriptionEngine
 import com.raystatic.hinglishcaps.model.TranscriptionState
 import com.raystatic.hinglishcaps.render.CaptionFontStore
 import com.raystatic.hinglishcaps.render.CaptionRenderer
@@ -220,17 +221,67 @@ fun HinglishCapsScreen(vm: MainViewModel = viewModel()) {
                 )
             }
 
-            // 2. Action Bar (Auto-Transcribe / Smart Subject Scan / Offline SRT / Demo)
+            // 2. Engine Selector (On-Device Gemini Nano vs Cloud Gemini) + Action Bar
             if (state.videoUri != null) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Engine toggle row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            TranscriptionEngine.entries.forEach { engine ->
+                                val isSel = state.selectedEngine == engine
+                                Surface(
+                                    onClick = { vm.selectEngine(engine) },
+                                    color = if (isSel) StudioSurfaceElevated else StudioSurface,
+                                    border = BorderStroke(
+                                        width = if (isSel) 1.5.dp else 1.dp,
+                                        color = if (isSel) ElectricYellow else Color(0xFF262B3A),
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            engine.title,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSel) Color.White else MutedText,
+                                        )
+                                        Text(
+                                            engine.badge,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (isSel) ElectricYellow else MutedText,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (state.selectedEngine == TranscriptionEngine.GEMINI_NANO_ON_DEVICE) {
+                            val na = state.nanoAvailability
+                            val modelSuffix = if (na.baseModelName.isNotBlank()) " · ${na.baseModelName}" else ""
+                            Text(
+                                "AICore Nano: Prompt ${na.promptStatusLabel} · Speech ${na.speechStatusLabel}$modelSuffix",
+                                fontSize = 11.sp,
+                                color = MutedText,
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val needsKey = state.selectedEngine == TranscriptionEngine.GEMINI_CLOUD_API && !state.apiKeyConfigured
                             Button(
                                 onClick = {
-                                    if (!state.apiKeyConfigured) showSettings = true else vm.transcribeWithGemini()
+                                    if (needsKey) showSettings = true else vm.transcribe()
                                 },
                                 enabled = state.transcriptionState !is TranscriptionState.Running,
                                 colors = ButtonDefaults.buttonColors(
@@ -243,7 +294,11 @@ fun HinglishCapsScreen(vm: MainViewModel = viewModel()) {
                                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    if (state.apiKeyConfigured) "Auto Hinglish" else "Set Gemini Key",
+                                    when {
+                                        needsKey -> "Set Gemini Key"
+                                        state.selectedEngine == TranscriptionEngine.GEMINI_NANO_ON_DEVICE -> "Run Gemini Nano"
+                                        else -> "Run Gemini Cloud"
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                 )
