@@ -1,5 +1,6 @@
 package com.raystatic.captionsstudio
 
+import com.raystatic.captionsstudio.media.DevanagariToHinglish
 import com.raystatic.captionsstudio.media.GeminiNanoTranscriber
 import com.raystatic.captionsstudio.media.GeminiTranscriber
 import com.raystatic.captionsstudio.media.SubjectPlacementAnalyzer
@@ -127,5 +128,11 @@ class CaptionLogicTest {
         assertEquals(2, phrases.size)
         assertEquals(4, phrases[0].words.size)
         assertEquals(3, phrases[1].words.size)
+    }
+
+    @Test
+    fun devanagariToHinglish_transliteratesHindiAndGymTermsOffline() {
+        val out = DevanagariToHinglish.transliterate("तो कैसे हैं सब आज था मंडे मतलब लेग डे")
+        assertEquals("toh kaise hain sab aaj tha Monday matlab leg day", out)
     }
 }

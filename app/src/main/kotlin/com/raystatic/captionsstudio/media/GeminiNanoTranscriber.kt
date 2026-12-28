@@ -162,61 +162,50 @@ object GeminiNanoTranscriber {
                 FeatureStatus.AVAILABLE -> Unit
             }
 
-            // 2. Run on-device transcription with word timings
+            // 2. Run on-device transcription per detected speech chunk using Mode.ONE_SHOT
+            //    (AudioSource.fromFile uses Mode.ONE_SHOT, which requires enableWordTiming = false).
+            //    Chunking by PCM speech intervals gives accurate phrase-level timestamps offline!
             val activeSr = sr!!
-            onStep("Transcribing speech locally on ${android.os.Build.MODEL} (${selectedLocale.toLanguageTag()})...")
-            val recognizedWords = mutableListOf<RawTimedWord>()
-            val recognizedSegments = mutableListOf<String>()
+            val chunks = groupSpeechIntervalsForAsr(decoded.speechIntervals, decoded.durationMs)
+            val rawPhrases = mutableListOf<TimedPhrase>()
 
-            val audioSource = AudioSource.fromFile(wavFile)
-            try {
-                val request = speechRecognizerRequest {
-                    this.audioSource = audioSource
-                    recognitionOptions {
-                        enableWordTiming = true
+            for ((chunkIdx, iv) in chunks.withIndex()) {
+                onStep("Transcribing locally (${chunkIdx + 1}/${chunks.size}) · ${selectedLocale.toLanguageTag()}...")
+                val padStartMs = (iv.startMs - 140L).coerceAtLeast(0L)
+                val padEndMs = (iv.endMs + 160L).coerceAtMost(decoded.durationMs)
+                val startSample = ((padStartMs * decoded.sampleRate) / 1000L).toInt().coerceIn(0, decoded.pcm16Mono.lastIndex.coerceAtLeast(0))
+                val endSample = ((padEndMs * decoded.sampleRate) / 1000L).toInt().coerceIn(startSample, decoded.pcm16Mono.size)
+                if (endSample - startSample < decoded.sampleRate / 10) continue
+
+                val sliceSamples = decoded.pcm16Mono.copyOfRange(startSample, endSample)
+                val chunkFile = File(context.cacheDir, "nano_chunk_${chunkIdx}_${System.currentTimeMillis()}.wav")
+                try {
+                    PcmAudioDecoder.writeWavFile(chunkFile, sliceSamples, decoded.sampleRate)
+                    val chunkText = recognizeChunkOneShot(activeSr, chunkFile)
+                    if (chunkText.isNotBlank()) {
+                        rawPhrases += TimedPhrase(
+                            startMs = iv.startMs,
+                            endMs = iv.endMs,
+                            words = GeminiTranscriber.distributeWords(chunkText, iv.startMs, iv.endMs),
+                        )
                     }
+                } finally {
+                    chunkFile.delete()
                 }
-                activeSr.startRecognition(request).collect { response ->
-                    when (response) {
-                        is SpeechRecognizerResponse.PartialTextResponse -> {
-                            val snippet = response.text.takeLast(36)
-                            if (snippet.isNotBlank()) {
-                                onStep("Hearing: \"$snippet\"...")
-                            }
-                        }
-                        is SpeechRecognizerResponse.FinalTextResponse -> {
-                            if (response.text.isNotBlank()) {
-                                recognizedSegments += response.text.trim()
-                            }
-                            for (wt in response.wordTimings) {
-                                if (wt.text.isNotBlank()) {
-                                    recognizedWords += RawTimedWord(wt.text.trim(), wt.timestampMs.coerceAtLeast(0L))
-                                }
-                            }
-                        }
-                        is SpeechRecognizerResponse.ErrorResponse -> {
-                            throw IllegalStateException("On-device speech error: ${response.e.message}", response.e)
-                        }
-                        SpeechRecognizerResponse.CompletedResponse -> Unit
-                        is SpeechRecognizerResponse.AudioLevelResponse -> Unit
-                    }
-                }
-            } finally {
-                runCatching { audioSource.close() }
             }
 
-            // Build initial timed phrases from word timings (or fallback to PCM speech intervals)
-            val rawPhrases = if (recognizedWords.isNotEmpty()) {
-                groupWordsIntoPhrases(recognizedWords, decoded.durationMs)
-            } else {
-                val joined = recognizedSegments.joinToString(" ").trim()
-                if (joined.isBlank()) {
+            if (rawPhrases.isEmpty()) {
+                // Fallback: single pass over the full WAV file if energy chunks yielded no text
+                onStep("Transcribing full audio locally (${selectedLocale.toLanguageTag()})...")
+                val fullText = recognizeChunkOneShot(activeSr, wavFile)
+                if (fullText.isBlank()) {
                     throw IllegalStateException("No speech recognized locally from audio.")
                 }
-                alignPlainTextToIntervals(joined, decoded.speechIntervals, decoded.durationMs)
+                rawPhrases += alignPlainTextToIntervals(fullText, decoded.speechIntervals, decoded.durationMs)
             }
 
             // 3. Prepare on-device Gemini Nano Prompt API to convert to crisp Hinglish + hero lines
+            //    (falls back to offline DevanagariToHinglish transliterator if Prompt API is unavailable!)
             val nanoReady = ensurePromptModelReady(promptModel, onStep)
 
             rawPhrases.mapIndexed { idx, phrase ->
@@ -225,7 +214,14 @@ object GeminiNanoTranscriber {
                     onStep("Gemini Nano formatting ${language.label} (${idx + 1}/${rawPhrases.size})...")
                     formatPhraseWithGeminiNano(promptModel, rawText, language)
                 } else {
-                    GeminiTranscriber.splitIntoEditorialLines(rawText)
+                    val converted = if (language == com.raystatic.captionsstudio.model.CaptionLanguage.HINGLISH ||
+                        language == com.raystatic.captionsstudio.model.CaptionLanguage.AUTO
+                    ) {
+                        DevanagariToHinglish.transliterate(rawText)
+                    } else {
+                        rawText
+                    }
+                    GeminiTranscriber.splitIntoEditorialLines(converted)
                 }
 
                 val formattedFull = listOf(top, hero, bottom).filter { it.isNotBlank() }.joinToString(" ")
@@ -251,6 +247,85 @@ object GeminiNanoTranscriber {
             runCatching { speechRecognizer?.close() }
             runCatching { promptModel.close() }
         }
+    }
+
+    private suspend fun recognizeChunkOneShot(
+        sr: SpeechRecognizer,
+        wavFile: File,
+    ): String {
+        val segments = mutableListOf<String>()
+        var lastPartial = ""
+        val audioSource = AudioSource.fromFile(wavFile)
+        try {
+            val request = speechRecognizerRequest {
+                this.audioSource = audioSource
+                recognitionOptions {
+                    enableWordTiming = false
+                }
+            }
+            sr.startRecognition(request).collect { response ->
+                when (response) {
+                    is SpeechRecognizerResponse.PartialTextResponse -> {
+                        if (response.text.isNotBlank()) lastPartial = response.text.trim()
+                    }
+                    is SpeechRecognizerResponse.FinalTextResponse -> {
+                        if (response.text.isNotBlank()) segments += response.text.trim()
+                    }
+                    is SpeechRecognizerResponse.ErrorResponse -> {
+                        // Treat no-speech-in-chunk gracefully so remaining chunks still succeed
+                        val msg = response.e.message.orEmpty()
+                        if (!msg.contains("no speech", ignoreCase = true) && !msg.contains("no match", ignoreCase = true)) {
+                            throw IllegalStateException("On-device speech error: $msg", response.e)
+                        }
+                    }
+                    SpeechRecognizerResponse.CompletedResponse -> Unit
+                    is SpeechRecognizerResponse.AudioLevelResponse -> Unit
+                }
+            }
+        } finally {
+            runCatching { audioSource.close() }
+        }
+        return segments.joinToString(" ").ifBlank { lastPartial }.trim()
+    }
+
+    internal fun groupSpeechIntervalsForAsr(
+        intervals: List<PcmAudioDecoder.SpeechInterval>,
+        durationMs: Long,
+    ): List<PcmAudioDecoder.SpeechInterval> {
+        if (intervals.isEmpty()) {
+            // Split into clean 4s windows if audio was continuous/loud
+            val out = mutableListOf<PcmAudioDecoder.SpeechInterval>()
+            var t = 0L
+            while (t < durationMs) {
+                val end = minOf(t + 4000L, durationMs)
+                if (end - t >= 400L) out += PcmAudioDecoder.SpeechInterval(t, end)
+                t = end
+            }
+            return out
+        }
+        // Keep intervals within 0.5s..4.5s for punchy short-form caption cards
+        val result = mutableListOf<PcmAudioDecoder.SpeechInterval>()
+        for (iv in intervals) {
+            val dur = iv.endMs - iv.startMs
+            if (dur <= 4500L) {
+                // Merge tiny <600ms fragments with previous if close (<350ms) and combined <= 3.8s
+                val prev = result.lastOrNull()
+                if (prev != null && dur < 650L && (iv.startMs - prev.endMs) < 350L && (iv.endMs - prev.startMs) <= 3800L) {
+                    result[result.lastIndex] = PcmAudioDecoder.SpeechInterval(prev.startMs, iv.endMs)
+                } else {
+                    result += iv
+                }
+            } else {
+                // Sub-split long continuous speech runs into ~3.0s caption cards
+                var s = iv.startMs
+                while (s < iv.endMs) {
+                    val e = minOf(s + 3000L, iv.endMs)
+                    if (e - s >= 350L) result += PcmAudioDecoder.SpeechInterval(s, e)
+                    s = e
+                }
+            }
+        }
+        return result
     }
 
     private fun createSpeechRecognizer(

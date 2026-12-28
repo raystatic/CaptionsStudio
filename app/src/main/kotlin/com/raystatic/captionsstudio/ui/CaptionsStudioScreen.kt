@@ -1,9 +1,18 @@
 package com.raystatic.captionsstudio.ui
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.view.LayoutInflater
+import android.view.ViewGroup
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.media3.common.PlaybackException
 import com.raystatic.captionsstudio.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -141,6 +150,39 @@ fun CaptionsStudioScreen(vm: MainViewModel = viewModel()) {
 
     var currentPosMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
+    var firstFrameRendered by remember(state.videoUri) { mutableStateOf(false) }
+    var playerErrorMsg by remember(state.videoUri) { mutableStateOf<String?>(null) }
+    var previewThumb by remember(state.videoUri) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(state.videoUri) {
+        val uri = state.videoUri ?: return@LaunchedEffect
+        previewThumb = withContext(Dispatchers.IO) {
+            val r = MediaMetadataRetriever()
+            try {
+                r.setDataSource(context, uri)
+                r.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: r.getFrameAtTime(0L)
+            } catch (_: Throwable) {
+                null
+            } finally {
+                runCatching { r.release() }
+            }
+        }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                firstFrameRendered = true
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                playerErrorMsg = "Preview playback error: ${error.errorCodeName}"
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
 
     LaunchedEffect(player, state.videoUri) {
         while (true) {
@@ -211,6 +253,9 @@ fun CaptionsStudioScreen(vm: MainViewModel = viewModel()) {
                     renderer = renderer,
                     currentPosMs = currentPosMs,
                     isPlaying = isPlaying,
+                    firstFrameRendered = firstFrameRendered,
+                    previewThumb = previewThumb,
+                    playerErrorMsg = playerErrorMsg,
                     onPickVideo = {
                         videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     },
@@ -655,6 +700,9 @@ private fun VideoPreviewCard(
     renderer: CaptionRenderer,
     currentPosMs: Long,
     isPlaying: Boolean,
+    firstFrameRendered: Boolean,
+    previewThumb: Bitmap?,
+    playerErrorMsg: String?,
     onPickVideo: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -714,6 +762,10 @@ private fun VideoPreviewCard(
             AndroidView(
                 factory = { ctx ->
                     (LayoutInflater.from(ctx).inflate(R.layout.player_texture_view, null, false) as PlayerView).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         this.player = player
@@ -725,6 +777,16 @@ private fun VideoPreviewCard(
                 modifier = Modifier.fillMaxSize(),
             )
 
+            // Crisp frame-0 fallback backdrop while ExoPlayer initializes HDR/4K surface
+            if (!firstFrameRendered && previewThumb != null) {
+                Image(
+                    bitmap = previewThumb.asImageBitmap(),
+                    contentDescription = "Video frame preview",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
             // Live pixel-faithful caption preview overlay
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawIntoCanvas { canvas ->
@@ -735,6 +797,21 @@ private fun VideoPreviewCard(
                         timeMs = currentPosMs,
                         cues = state.cues,
                         preset = state.selectedPreset,
+                    )
+                }
+            }
+
+            if (playerErrorMsg != null) {
+                Surface(
+                    color = Color(0xCC3A181C),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                ) {
+                    Text(
+                        playerErrorMsg,
+                        color = Color(0xFFFFB4BC),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
