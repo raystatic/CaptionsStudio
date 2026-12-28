@@ -1,4 +1,7 @@
-# Captions Studio
+# Captions Studio [WIP]
+
+> [!NOTE]
+> **Work in Progress (WIP):** This project is currently an active prototype under development. Features, caption presets, and on-device Gemini Nano / AICore support are actively evolving.
 
 An Android video captioning app built with **Jetpack Compose**, **Media3 Transformer**, **ML Kit Pose Detection**, and **Gemini (On-Device Nano + Cloud API)** to automatically generate, style, and burn multilingual & **Hinglish** captions onto voiceover reels while preserving original **4K 60 fps 10-bit HDR** quality.
 
