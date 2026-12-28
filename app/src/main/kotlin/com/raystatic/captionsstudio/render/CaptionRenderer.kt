@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.render
+package com.raystatic.captionsstudio.render
 
 import android.graphics.Canvas
 import android.graphics.Color
@@ -7,9 +7,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import com.raystatic.hinglishcaps.model.CaptionCue
-import com.raystatic.hinglishcaps.model.CaptionPreset
-import com.raystatic.hinglishcaps.model.WordTiming
+import com.raystatic.captionsstudio.model.CaptionCue
+import com.raystatic.captionsstudio.model.CaptionPreset
+import com.raystatic.captionsstudio.model.WordTiming
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -450,7 +450,7 @@ class CaptionRenderer(private val fonts: CaptionFontStore) {
 
     private fun alignWordsToLines(cue: CaptionCue, lineTexts: List<String>): List<List<WordTiming>> {
         val sourceWords = cue.words.ifEmpty {
-            com.raystatic.hinglishcaps.media.GeminiTranscriber.distributeWords(cue.fullText, cue.startMs, cue.endMs)
+            com.raystatic.captionsstudio.media.GeminiTranscriber.distributeWords(cue.fullText, cue.startMs, cue.endMs)
         }
         var cursor = 0
         return lineTexts.map { line ->
@@ -484,7 +484,7 @@ class CaptionRenderer(private val fonts: CaptionFontStore) {
             maxWords: Int = 5,
         ): List<WordTiming> {
             val words = cue.words.ifEmpty {
-                com.raystatic.hinglishcaps.media.GeminiTranscriber.distributeWords(cue.fullText, cue.startMs, cue.endMs)
+                com.raystatic.captionsstudio.media.GeminiTranscriber.distributeWords(cue.fullText, cue.startMs, cue.endMs)
             }
             if (words.isEmpty()) return emptyList()
 

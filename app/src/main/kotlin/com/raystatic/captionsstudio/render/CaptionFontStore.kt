@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.render
+package com.raystatic.captionsstudio.render
 
 import android.content.Context
 import android.graphics.Typeface

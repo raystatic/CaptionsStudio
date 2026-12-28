@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.media
+package com.raystatic.captionsstudio.media
 
 import android.content.Context
 import android.media.MediaCodec

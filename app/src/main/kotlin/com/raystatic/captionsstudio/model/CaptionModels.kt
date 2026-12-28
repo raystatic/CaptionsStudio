@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.model
+package com.raystatic.captionsstudio.model
 
 import kotlinx.serialization.Serializable
 
@@ -94,6 +94,17 @@ data class NormalizedBox(
     val right: Float,
     val bottom: Float,
 )
+
+enum class CaptionLanguage(
+    val label: String,
+    val promptDescription: String,
+    val speechLocaleTag: String,
+) {
+    HINGLISH("Hinglish", "clean, natural conversational Hinglish (Roman script, never Devanagari, keeping English words spelled in English)", "hi-IN"),
+    ENGLISH("English", "clean, natural English captions", "en-US"),
+    HINDI("Hindi", "clean Hindi captions in Devanagari script", "hi-IN"),
+    AUTO("Auto", "matching the spoken language naturally (using Roman Hinglish if Hindi + English are mixed)", "en-IN"),
+}
 
 enum class TranscriptionEngine(
     val title: String,

@@ -1,12 +1,12 @@
-package com.raystatic.hinglishcaps
+package com.raystatic.captionsstudio
 
-import com.raystatic.hinglishcaps.media.GeminiNanoTranscriber
-import com.raystatic.hinglishcaps.media.GeminiTranscriber
-import com.raystatic.hinglishcaps.media.SubjectPlacementAnalyzer
-import com.raystatic.hinglishcaps.model.AnchorZone
-import com.raystatic.hinglishcaps.model.CaptionCue
-import com.raystatic.hinglishcaps.model.NormalizedBox
-import com.raystatic.hinglishcaps.render.CaptionRenderer
+import com.raystatic.captionsstudio.media.GeminiNanoTranscriber
+import com.raystatic.captionsstudio.media.GeminiTranscriber
+import com.raystatic.captionsstudio.media.SubjectPlacementAnalyzer
+import com.raystatic.captionsstudio.model.AnchorZone
+import com.raystatic.captionsstudio.model.CaptionCue
+import com.raystatic.captionsstudio.model.NormalizedBox
+import com.raystatic.captionsstudio.render.CaptionRenderer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue

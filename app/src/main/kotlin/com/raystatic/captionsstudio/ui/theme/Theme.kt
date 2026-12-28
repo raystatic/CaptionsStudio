@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.ui.theme
+package com.raystatic.captionsstudio.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -28,7 +28,7 @@ private val StudioColorScheme = darkColorScheme(
 )
 
 @Composable
-fun HinglishCapsTheme(content: @Composable () -> Unit) {
+fun CaptionsStudioTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = StudioColorScheme,
         content = content,

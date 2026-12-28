@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.ui
+package com.raystatic.captionsstudio.ui
 
 import android.content.Intent
 import android.net.Uri
@@ -89,26 +89,27 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.raystatic.hinglishcaps.model.AnchorZone
-import com.raystatic.hinglishcaps.model.CaptionCue
-import com.raystatic.hinglishcaps.model.CaptionPreset
-import com.raystatic.hinglishcaps.model.ExportState
-import com.raystatic.hinglishcaps.model.TranscriptionEngine
-import com.raystatic.hinglishcaps.model.TranscriptionState
-import com.raystatic.hinglishcaps.render.CaptionFontStore
-import com.raystatic.hinglishcaps.render.CaptionRenderer
-import com.raystatic.hinglishcaps.ui.theme.ElectricYellow
-import com.raystatic.hinglishcaps.ui.theme.MutedText
-import com.raystatic.hinglishcaps.ui.theme.ObsidianBg
-import com.raystatic.hinglishcaps.ui.theme.OnYellow
-import com.raystatic.hinglishcaps.ui.theme.StudioSurface
-import com.raystatic.hinglishcaps.ui.theme.StudioSurfaceElevated
+import com.raystatic.captionsstudio.model.AnchorZone
+import com.raystatic.captionsstudio.model.CaptionCue
+import com.raystatic.captionsstudio.model.CaptionLanguage
+import com.raystatic.captionsstudio.model.CaptionPreset
+import com.raystatic.captionsstudio.model.ExportState
+import com.raystatic.captionsstudio.model.TranscriptionEngine
+import com.raystatic.captionsstudio.model.TranscriptionState
+import com.raystatic.captionsstudio.render.CaptionFontStore
+import com.raystatic.captionsstudio.render.CaptionRenderer
+import com.raystatic.captionsstudio.ui.theme.ElectricYellow
+import com.raystatic.captionsstudio.ui.theme.MutedText
+import com.raystatic.captionsstudio.ui.theme.ObsidianBg
+import com.raystatic.captionsstudio.ui.theme.OnYellow
+import com.raystatic.captionsstudio.ui.theme.StudioSurface
+import com.raystatic.captionsstudio.ui.theme.StudioSurfaceElevated
 import kotlinx.coroutines.delay
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun HinglishCapsScreen(vm: MainViewModel = viewModel()) {
+fun CaptionsStudioScreen(vm: MainViewModel = viewModel()) {
     val state by vm.uiState.collectAsState()
     val context = LocalContext.current
 
@@ -164,8 +165,8 @@ fun HinglishCapsScreen(vm: MainViewModel = viewModel()) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Hinglish", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color.White)
-                        Text("Caps", fontWeight = FontWeight.Black, fontSize = 20.sp, color = ElectricYellow)
+                        Text("Captions", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Color.White)
+                        Text(" Studio", fontWeight = FontWeight.Black, fontSize = 20.sp, color = ElectricYellow)
                     }
                 },
                 actions = {
@@ -272,6 +273,17 @@ fun HinglishCapsScreen(vm: MainViewModel = viewModel()) {
                                 fontSize = 11.sp,
                                 color = MutedText,
                             )
+                        }
+
+                        // Caption language chips (Hinglish, English, Hindi, Auto)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(CaptionLanguage.entries) { lang ->
+                                FilterChip(
+                                    selected = state.selectedLanguage == lang,
+                                    onClick = { vm.selectLanguage(lang) },
+                                    label = { Text(lang.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                )
+                            }
                         }
 
                         Row(
@@ -456,7 +468,7 @@ fun HinglishCapsScreen(vm: MainViewModel = viewModel()) {
             if (state.cues.isNotEmpty()) {
                 item {
                     Text(
-                        "Hinglish Cues (${state.cues.size}) — Tap to seek or edit",
+                        "Caption Cues (${state.cues.size}) — Tap to seek or edit",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         color = Color.White,
@@ -592,7 +604,7 @@ fun HinglishCapsScreen(vm: MainViewModel = viewModel()) {
                 title = { Text("Saved to Gallery!", fontWeight = FontWeight.Bold) },
                 text = {
                     Text(
-                        "Exported ${exp.displayName} to Movies/HinglishCaps preserving original resolution and HDR.",
+                        "Exported ${exp.displayName} to Movies/CaptionsStudio preserving original resolution and HDR.",
                         fontSize = 13.sp,
                     )
                 },

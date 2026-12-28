@@ -1,23 +1,24 @@
-package com.raystatic.hinglishcaps.ui
+package com.raystatic.captionsstudio.ui
 
 import android.app.Application
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.raystatic.hinglishcaps.data.SettingsStore
-import com.raystatic.hinglishcaps.media.AudioExtractor
-import com.raystatic.hinglishcaps.media.GeminiNanoTranscriber
-import com.raystatic.hinglishcaps.media.GeminiTranscriber
-import com.raystatic.hinglishcaps.media.SubjectPlacementAnalyzer
-import com.raystatic.hinglishcaps.media.VideoExporter
-import com.raystatic.hinglishcaps.model.AnchorZone
-import com.raystatic.hinglishcaps.model.CaptionCue
-import com.raystatic.hinglishcaps.model.CaptionPreset
-import com.raystatic.hinglishcaps.model.ExportState
-import com.raystatic.hinglishcaps.model.NanoAvailability
-import com.raystatic.hinglishcaps.model.TranscriptionEngine
-import com.raystatic.hinglishcaps.model.TranscriptionState
+import com.raystatic.captionsstudio.data.SettingsStore
+import com.raystatic.captionsstudio.media.AudioExtractor
+import com.raystatic.captionsstudio.media.GeminiNanoTranscriber
+import com.raystatic.captionsstudio.media.GeminiTranscriber
+import com.raystatic.captionsstudio.media.SubjectPlacementAnalyzer
+import com.raystatic.captionsstudio.media.VideoExporter
+import com.raystatic.captionsstudio.model.AnchorZone
+import com.raystatic.captionsstudio.model.CaptionCue
+import com.raystatic.captionsstudio.model.CaptionLanguage
+import com.raystatic.captionsstudio.model.CaptionPreset
+import com.raystatic.captionsstudio.model.ExportState
+import com.raystatic.captionsstudio.model.NanoAvailability
+import com.raystatic.captionsstudio.model.TranscriptionEngine
+import com.raystatic.captionsstudio.model.TranscriptionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,7 @@ data class MainUiState(
     val videoHeight: Int = 1920,
     val durationMs: Long = 0L,
     val selectedPreset: CaptionPreset = CaptionPreset.GYM_DYNAMIC,
+    val selectedLanguage: CaptionLanguage = CaptionLanguage.HINGLISH,
     val selectedEngine: TranscriptionEngine = TranscriptionEngine.GEMINI_NANO_ON_DEVICE,
     val nanoAvailability: NanoAvailability = NanoAvailability(),
     val cues: List<CaptionCue> = emptyList(),
@@ -68,6 +70,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectEngine(engine: TranscriptionEngine) {
         _uiState.update { it.copy(selectedEngine = engine) }
+    }
+
+    fun selectLanguage(language: CaptionLanguage) {
+        _uiState.update { it.copy(selectedLanguage = language) }
     }
 
     fun saveSettings(apiKey: String, model: String) {
@@ -151,6 +157,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val cues = GeminiNanoTranscriber.transcribeOnDevice(
                     context = getApplication(),
                     videoUri = uri,
+                    language = state.selectedLanguage,
                 ) { step ->
                     _uiState.update { it.copy(transcriptionState = TranscriptionState.Running(step)) }
                 }
@@ -202,11 +209,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(transcriptionState = TranscriptionState.Running("Extracting audio track on-device...")) }
                 audioFile = AudioExtractor.extractAudioM4a(getApplication(), uri)
 
-                _uiState.update { it.copy(transcriptionState = TranscriptionState.Running("Transcribing Hindi → Hinglish via Gemini...")) }
+                _uiState.update { it.copy(transcriptionState = TranscriptionState.Running("Transcribing to ${state.selectedLanguage.label} via Gemini...")) }
                 val cues = GeminiTranscriber.transcribeToHinglish(
                     audioFile = audioFile,
                     apiKey = apiKey,
                     model = settings.geminiModel,
+                    language = state.selectedLanguage,
                 )
                 if (cues.isEmpty()) {
                     _uiState.update { it.copy(transcriptionState = TranscriptionState.Error("No speech detected in audio.")) }

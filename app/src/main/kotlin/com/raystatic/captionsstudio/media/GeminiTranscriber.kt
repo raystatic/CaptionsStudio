@@ -1,8 +1,8 @@
-package com.raystatic.hinglishcaps.media
+package com.raystatic.captionsstudio.media
 
 import android.util.Base64
-import com.raystatic.hinglishcaps.model.CaptionCue
-import com.raystatic.hinglishcaps.model.WordTiming
+import com.raystatic.captionsstudio.model.CaptionCue
+import com.raystatic.captionsstudio.model.WordTiming
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -57,15 +57,15 @@ object GeminiTranscriber {
         audioFile: File,
         apiKey: String,
         model: String,
+        language: com.raystatic.captionsstudio.model.CaptionLanguage = com.raystatic.captionsstudio.model.CaptionLanguage.HINGLISH,
     ): List<CaptionCue> = withContext(Dispatchers.IO) {
         require(apiKey.isNotBlank()) { "Add your Gemini API key in Settings first." }
         require(audioFile.exists() && audioFile.length() > 0) { "Audio file is empty." }
 
         val audioBase64 = Base64.encodeToString(audioFile.readBytes(), Base64.NO_WRAP)
         val prompt = """
-            Listen carefully to this voiceover audio (Hindi / Hinglish) and produce tightly timed
-            short-form video captions written in clean, natural conversational Hinglish (Roman script,
-            never Devanagari).
+            Listen carefully to this voiceover audio and produce tightly timed
+            short-form video captions written in ${language.promptDescription}.
 
             Rules:
             - Break speech into punchy short-form caption cards (1.2 to 3.5 seconds each, 2 to 8 words max).

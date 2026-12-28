@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-  namespace = "com.raystatic.hinglishcaps"
+  namespace = "com.raystatic.captionsstudio"
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "com.raystatic.hinglishcaps"
+    applicationId = "com.raystatic.captionsstudio"
     minSdk = 26
     targetSdk = 36
     versionCode = 1

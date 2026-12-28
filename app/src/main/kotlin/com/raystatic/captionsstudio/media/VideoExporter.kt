@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.media
+package com.raystatic.captionsstudio.media
 
 import android.content.ContentValues
 import android.content.Context
@@ -24,10 +24,10 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import com.raystatic.hinglishcaps.model.CaptionCue
-import com.raystatic.hinglishcaps.model.CaptionPreset
-import com.raystatic.hinglishcaps.render.CaptionFontStore
-import com.raystatic.hinglishcaps.render.CaptionRenderer
+import com.raystatic.captionsstudio.model.CaptionCue
+import com.raystatic.captionsstudio.model.CaptionPreset
+import com.raystatic.captionsstudio.render.CaptionFontStore
+import com.raystatic.captionsstudio.render.CaptionRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -59,7 +59,7 @@ object VideoExporter {
     ): ExportOutput {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val displayName = "HinglishCaps_${preset.id}_$stamp.mp4"
+        val displayName = "CaptionsStudio_${preset.id}_$stamp.mp4"
         val tempFile = File(exportDir, displayName)
         if (tempFile.exists()) tempFile.delete()
 
@@ -171,7 +171,7 @@ object VideoExporter {
             put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/HinglishCaps")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Captions Studio")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
         }

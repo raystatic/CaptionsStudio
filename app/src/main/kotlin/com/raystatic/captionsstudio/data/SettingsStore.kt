@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.data
+package com.raystatic.captionsstudio.data
 
 import android.content.Context
 
@@ -18,7 +18,7 @@ class SettingsStore(context: Context) {
         }
 
     companion object {
-        private const val PREFS_NAME = "hinglish_caps_settings"
+        private const val PREFS_NAME = "captions_studio_settings"
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
         private const val KEY_GEMINI_MODEL = "gemini_model"
         const val DEFAULT_MODEL = "gemini-2.5-flash"

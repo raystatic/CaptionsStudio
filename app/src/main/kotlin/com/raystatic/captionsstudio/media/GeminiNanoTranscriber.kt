@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.media
+package com.raystatic.captionsstudio.media
 
 import android.content.Context
 import android.net.Uri
@@ -13,9 +13,9 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
-import com.raystatic.hinglishcaps.model.CaptionCue
-import com.raystatic.hinglishcaps.model.NanoAvailability
-import com.raystatic.hinglishcaps.model.WordTiming
+import com.raystatic.captionsstudio.model.CaptionCue
+import com.raystatic.captionsstudio.model.NanoAvailability
+import com.raystatic.captionsstudio.model.WordTiming
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -59,7 +59,7 @@ object GeminiNanoTranscriber {
         }
 
         val recognizer = try {
-            createSpeechRecognizer(Locale("hi", "IN"))
+            createSpeechRecognizer(Locale.forLanguageTag("hi-IN"))
         } catch (_: Throwable) {
             null
         }
@@ -68,7 +68,7 @@ object GeminiNanoTranscriber {
                 speechStatus = recognizer.checkStatus()
                 if (speechStatus == FeatureStatus.UNAVAILABLE) {
                     // Check en-IN fallback locale
-                    val fallback = createSpeechRecognizer(Locale("en", "IN"))
+                    val fallback = createSpeechRecognizer(Locale.forLanguageTag("en-IN"))
                     try {
                         speechStatus = fallback.checkStatus()
                     } finally {
@@ -92,6 +92,7 @@ object GeminiNanoTranscriber {
     suspend fun transcribeOnDevice(
         context: Context,
         videoUri: Uri,
+        language: com.raystatic.captionsstudio.model.CaptionLanguage = com.raystatic.captionsstudio.model.CaptionLanguage.HINGLISH,
         onStep: (String) -> Unit,
     ): List<CaptionCue> = withContext(Dispatchers.IO) {
         onStep("Decoding audio offline to 16 kHz WAV...")
@@ -103,14 +104,14 @@ object GeminiNanoTranscriber {
         var speechRecognizer: SpeechRecognizer? = null
 
         try {
-            // 1. Prepare on-device Speech Recognition (prefer hi-IN, fallback en-IN)
+            // 1. Prepare on-device Speech Recognition (prefer language locale, fallback en-US)
             onStep("Checking on-device Gemini Nano Speech Recognition...")
-            var selectedLocale = Locale("hi", "IN")
+            var selectedLocale = Locale.forLanguageTag(language.speechLocaleTag)
             var sr = createSpeechRecognizer(selectedLocale)
             var srStatus = sr.checkStatus()
             if (srStatus == FeatureStatus.UNAVAILABLE) {
                 sr.close()
-                selectedLocale = Locale("en", "IN")
+                selectedLocale = Locale.forLanguageTag("en-US")
                 sr = createSpeechRecognizer(selectedLocale)
                 srStatus = sr.checkStatus()
             }
@@ -194,8 +195,8 @@ object GeminiNanoTranscriber {
             rawPhrases.mapIndexed { idx, phrase ->
                 val rawText = phrase.words.joinToString(" ") { it.text }
                 val (top, hero, bottom) = if (nanoReady) {
-                    onStep("Gemini Nano formatting Hinglish (${idx + 1}/${rawPhrases.size})...")
-                    formatPhraseWithGeminiNano(promptModel, rawText)
+                    onStep("Gemini Nano formatting ${language.label} (${idx + 1}/${rawPhrases.size})...")
+                    formatPhraseWithGeminiNano(promptModel, rawText, language)
                 } else {
                     GeminiTranscriber.splitIntoEditorialLines(rawText)
                 }
@@ -263,10 +264,10 @@ object GeminiNanoTranscriber {
     private suspend fun formatPhraseWithGeminiNano(
         model: GenerativeModel,
         rawPhrase: String,
+        language: com.raystatic.captionsstudio.model.CaptionLanguage,
     ): Triple<String, String, String> {
         val prompt = """
-            Convert this short Hindi/Hinglish spoken phrase into clean Roman-script Hinglish (never Devanagari).
-            Keep English words spelled in English (like squat, leg day, 180 kg, knee sleeves, rep).
+            Format this short spoken phrase into ${language.promptDescription}.
             Split the exact words in order into 3 parts separated by | :
             TOP | HERO | BOTTOM
             where HERO is the 1 to 3 most impactful words to highlight in yellow (TOP and BOTTOM can be empty).

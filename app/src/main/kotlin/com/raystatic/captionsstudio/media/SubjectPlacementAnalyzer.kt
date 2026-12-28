@@ -1,4 +1,4 @@
-package com.raystatic.hinglishcaps.media
+package com.raystatic.captionsstudio.media
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -7,9 +7,9 @@ import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
-import com.raystatic.hinglishcaps.model.AnchorZone
-import com.raystatic.hinglishcaps.model.CaptionCue
-import com.raystatic.hinglishcaps.model.NormalizedBox
+import com.raystatic.captionsstudio.model.AnchorZone
+import com.raystatic.captionsstudio.model.CaptionCue
+import com.raystatic.captionsstudio.model.NormalizedBox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
